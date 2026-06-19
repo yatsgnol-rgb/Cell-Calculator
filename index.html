@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>細胞数カウント ＆ 自動希釈計算ツール</title>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif;
+            background-color: #f0f4f8;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px 0;
+        }
+        .container {
+            background: #ffffff;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05);
+            width: 100%;
+            max-width: 480px;
+            box-sizing: border-box;
+        }
+        h1 {
+            font-size: 20px;
+            text-align: center;
+            margin-top: 0;
+            margin-bottom: 25px;
+            color: #1e293b;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 10px;
+        }
+        .section-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #475569;
+            margin-bottom: 12px;
+            padding-left: 6px;
+            border-left: 4px solid #3b82f6;
+        }
+        .section-title.dilution {
+            border-left-color: #10b981; /* 希釈セクションは緑系のアセント */
+        }
+        .block {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        .block-title {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #64748b;
+        }
+        .input-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+        input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 16px;
+            box-sizing: border-box;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        input[type="number"]:focus {
+            border-color: #3b82f6;
+            background-color: #fff;
+        }
+        .single-input {
+            width: 100%;
+        }
+        /* 計算結果の共通スタイル */
+        .result-block {
+            text-align: center;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        /* 濃度結果（青系） */
+        .concentration-result {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+        }
+        .concentration-result .result-title { color: #1e40af; }
+        .concentration-result .result-value { color: #1d4ed8; }
+        
+        /* 希釈結果（緑系） */
+        .dilution-result {
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+        }
+        .dilution-result .result-title { color: #065f46; }
+        .dilution-result .result-value { color: #059669; font-size: 26px; }
+
+        .result-title {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .result-value {
+            font-size: 30px;
+            font-weight: bold;
+            word-break: break-all;
+        }
+        .result-value sup {
+            font-size: 20px;
+            margin-left: 2px;
+        }
+        .flex-outputs {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .output-box {
+            flex: 1;
+            background: #ffffff;
+            border: 1px solid #v1e8e2;
+            border-radius: 6px;
+            padding: 10px;
+        }
+        .output-label {
+            font-size: 11px;
+            color: #475569;
+            margin-bottom: 5px;
+        }
+        .hint {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-top: 6px;
+            text-align: right;
+        }
+        .error-text {
+            font-size: 16px;
+            color: #ef4444 !important;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>細胞計算 ＆ 希釈ツール</h1>
+
+    <div class="section-title">1. 細胞濃度の測定</div>
+    
+    <div class="block">
+        <div class="block-title">数値入力（4箇所のカウント値）</div>
+        <div class="input-grid">
+            <input type="number" class="calc-input-1" placeholder="区画 1">
+            <input type="number" class="calc-input-1" placeholder="区画 2">
+            <input type="number" class="calc-input-1" placeholder="区画 3">
+            <input type="number" class="calc-input-1" placeholder="区画 4">
+        </div>
+        <div class="hint">※入力された区画の平均値から算出します</div>
+    </div>
+
+    <div class="block">
+        <div class="block-title">独立ブロック（希釈倍率など）</div>
+        <input type="number" id="calc-input-2" class="single-input" placeholder="数値を入力" value="1">
+    </div>
+
+    <div class="result-block concentration-result">
+        <div class="result-title">現在の細胞濃度</div>
+        <div class="result-value" id="result-conc">0 cells/mL</div>
+    </div>
+
+
+    <div class="section-title dilution">2. 目的濃度への希釈（2.0×10⁶ cells/mL 調整用）</div>
+
+    <div class="block">
+        <div class="block-title">① 細胞希釈液をどれくらい作るか (μL)</div>
+        <input type="number" id="dilution-total-volume" class="single-input" value="1000" placeholder="全量(μL)">
+    </div>
+
+    <div class="result-block dilution-result">
+        <div class="result-title">必要量（リアルタイム計算）</div>
+        
+        <div class="flex-outputs">
+            <div class="output-box">
+                <div class="output-label">② 細胞浮遊液の量 (μL)</div>
+                <div class="result-value" id="cell-volume">0</div>
+            </div>
+            <div class="output-box">
+                <div class="output-label">③ PBSの量 (μL)</div>
+                <div class="result-value" id="pbs-volume">0</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 要素の取得
+    const inputs1 = document.querySelectorAll('.calc-input-1');
+    const input2 = document.getElementById('calc-input-2');
+    const resultConcDiv = document.getElementById('result-conc');
+    
+    const inputTotalVolume = document.getElementById('dilution-total-volume');
+    const cellVolumeDiv = document.getElementById('cell-volume');
+    const pbsVolumeDiv = document.getElementById('pbs-volume');
+
+    // すべての計算を統括する関数
+    function doCalculation() {
+        // --- 1. 細胞濃度の計算 ---
+        let sum = 0;
+        let count = 0;
+
+        inputs1.forEach(input => {
+            if (input.value !== '' && !isNaN(input.value)) {
+                sum += parseFloat(input.value);
+                count++;
+            }
+        });
+
+        const val2 = input2.value !== '' ? parseFloat(input2.value) : 0;
+
+        // ①に何も入力されていない場合の初期化処理
+        if (count === 0) {
+            resultConcDiv.innerHTML = '0 cells/mL';
+            cellVolumeDiv.textContent = '0';
+            cellVolumeDiv.classList.remove('error-text');
+            pbsVolumeDiv.textContent = '0';
+            return;
+        }
+
+        // 濃度計算式: (①の平均) × 10^4 × ②
+        const average = sum / count;
+        const totalConcentration = average * 10000 * val2;
+
+        // 指数表記で濃度を表示
+        if (isNaN(totalConcentration)) {
+            resultConcDiv.innerHTML = 'エラー';
+        } else if (totalConcentration === 0) {
+            resultConcDiv.innerHTML = '0 cells/mL';
+        } else {
+            const expStr = totalConcentration.toExponential(2); 
+            const parts = expStr.split('e');
+            const base = parts[0];                
+            const exponent = parseInt(parts[1], 10); 
+            resultConcDiv.innerHTML = `${base} × 10<sup>${exponent}</sup> cells/mL`;
+        }
+
+        // --- 2. 希釈の計算（追加機能） ---
+        const targetConc = 2000000; // 目的濃度：2.0 × 10^6
+        const makeVolume = inputTotalVolume.value !== '' ? parseFloat(inputTotalVolume.value) : 0;
+
+        if (isNaN(totalConcentration) || totalConcentration === 0 || isNaN(makeVolume) || makeVolume === 0) {
+            cellVolumeDiv.textContent = '0';
+            cellVolumeDiv.classList.remove('error-text');
+            pbsVolumeDiv.textContent = '0';
+            return;
+        }
+
+        // 計算式：② 細胞浮遊液の量 = (2.0 × 10^6) ÷ (現在の細胞濃度) × (作りたい量)
+        const cellRequiredVol = (targetConc / totalConcentration) * makeVolume;
+        // 計算式：③ PBSの量 = (作りたい量) - (細胞浮遊液の量)
+        const pbsRequiredVol = makeVolume - cellRequiredVol;
+
+        // 画面への出力処理（安全設計付き）
+        if (cellRequiredVol > makeVolume) {
+            // 現在の濃度が 2.0×10^6 よりも低く、希釈が不可能な場合
+            cellVolumeDiv.textContent = '計算不可';
+            cellVolumeDiv.classList.add('error-text');
+            pbsVolumeDiv.textContent = '濃度不足';
+        } else {
+            cellVolumeDiv.classList.remove('error-text');
+            // 小数点以下1桁に丸めて表示
+            cellVolumeDiv.textContent = cellRequiredVol.toFixed(1);
+            pbsVolumeDiv.textContent = pbsRequiredVol.toFixed(1);
+        }
+    }
+
+    // すべての入力ボックスの変更を監視（リアルタイム連動）
+    inputs1.forEach(input => input.addEventListener('input', doCalculation));
+    input2.addEventListener('input', doCalculation);
+    inputTotalVolume.addEventListener('input', doCalculation);
+</script>
+
+</body>
+</html>
